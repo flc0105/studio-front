@@ -474,7 +474,7 @@
   <div class="dimension-header">
     <h2>数据统计</h2>
     <div class="dimension-controls">
-      <el-select v-model="statsTimeRange" placeholder="选择时间段" @change="fetchStatistics">
+      <el-select v-model="statsTimeRange" placeholder="选择时间段" @change="fetchStatistics" size="small" style="width:100px">
         <el-option label="本周" value="week"></el-option>
         <el-option label="本月" value="month"></el-option>
         <el-option label="本年" value="year"></el-option>
@@ -492,7 +492,7 @@
         style="width: 250px;"
       />
       
-      <el-select v-model="statsDimension" placeholder="统计维度" @change="fetchStatistics">
+      <el-select v-model="statsDimension" placeholder="统计维度" @change="fetchStatistics" size="small" style="width:100px">
         <el-option label="按棚景统计" value="scene"></el-option>
         <el-option label="按约棚人统计" value="booker"></el-option>
         <el-option label="按日期统计" value="date"></el-option>
@@ -508,11 +508,7 @@
         <template #header>
           <div class="chart-header">
             <span>{{ getChartTitle() }}</span>
-            <el-select v-model="chartType" size="small" style="width: 100px;">
-              <el-option label="柱状图" value="bar"></el-option>
-              <el-option label="折线图" value="line"></el-option>
-              <el-option label="饼图" value="pie"></el-option>
-            </el-select>
+            
           </div>
         </template>
         <div ref="chartRef" class="chart-container" style="height: 400px;"></div>
@@ -733,7 +729,9 @@
       </template>
     </el-dialog>
 
+    
     <!-- 棚景管理对话框 -->
+     <!--
     <el-dialog
       v-model="showSceneDialog"
       title="棚景管理"
@@ -790,6 +788,77 @@
         </div>
       </div>
     </el-dialog>
+  -->
+
+  <!-- 修改棚景管理对话框，添加隐藏选项 -->
+<el-dialog v-model="showSceneDialog" title="棚景管理" width="800px">
+  <div class="scene-management">
+    <div class="scene-list">
+      <el-table :data="allScenes" style="width: 100%" stripe>
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="name" label="棚景名称" />
+        <el-table-column label="状态" width="120">
+          <template #default="scope">
+            <div class="scene-status">
+              <el-tag v-if="scope.row.is_default" size="small" type="info">默认</el-tag>
+              <el-tag 
+                v-if="scope.row.is_hidden" 
+                size="small" 
+                type="warning"
+                style="margin-left: 4px;"
+              >
+                已隐藏
+              </el-tag>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="scope">
+            <div class="scene-actions">
+              <el-button 
+                size="small" 
+                :type="scope.row.is_hidden ? 'success' : 'warning'"
+                @click="toggleSceneHidden(scope.row.id)"
+                plain
+              >
+                {{ scope.row.is_hidden ? '显示' : '隐藏' }}
+              </el-button>
+              <el-button 
+                size="small" 
+                type="danger" 
+                @click="deleteScene(scope.row.id)"
+                :disabled="scope.row.is_default"
+              >
+                删除
+              </el-button>
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+    
+    <div class="add-scene-form">
+      <h4>添加新棚景</h4>
+      <el-form :model="newSceneForm" :rules="sceneRules" ref="sceneFormRef">
+        <el-form-item label="棚景名称" prop="name">
+          <el-input 
+            v-model="newSceneForm.name" 
+            placeholder="输入棚景名称"
+            style="width: 300px;"
+          />
+        </el-form-item>
+        <el-form-item label="初始状态">
+          <el-checkbox v-model="newSceneForm.is_hidden">添加后隐藏</el-checkbox>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="addScene" :loading="addingScene">
+            添加
+          </el-button>
+        </el-form-item>
+      </el-form>
+    </div>
+  </div>
+</el-dialog>
 
     <!-- 移动端底部导航 -->
     <div class="mobile-bottom-nav" v-if="isMobile">
@@ -976,7 +1045,8 @@ import axios from "axios";
 
 // 创建 axios 实例
 const api = axios.create({
-  baseURL: "/api", //'http://39.107.248.76:5003/api'
+  baseURL: "/api", 
+  // baseURL: 'http://39.107.248.76:5003/api',
   timeout: 5000,
   headers: {
     "Content-Type": "application/json",
@@ -1039,7 +1109,7 @@ const filterDate = ref("");
 const filterSceneId = ref("");
 const currentPage = ref(1);
 const pageSize = ref(20);
-const scenes = ref([]);
+// const scenes = ref([]);
 const formRef = ref();
 const sceneFormRef = ref();
 
@@ -1055,9 +1125,9 @@ const form = ref({
 
 });
 
-const newSceneForm = ref({
-  name: "",
-});
+// const newSceneForm = ref({
+//   name: "",
+// });
 
 // 表单验证规则
 const rules = {
@@ -1282,12 +1352,80 @@ watch(overviewDate, () => {
 });
 
 // 获取数据
+/*
 async function fetchScenes() {
   try {
     const response = await api.get("/scenes");
     scenes.value = response.data;
   } catch (error) {
     console.error("获取棚景数据失败:", error);
+  }
+}
+  */
+
+
+  // 修改：添加新的数据和方法
+const allScenes = ref([]) // 包含所有棚景（包括隐藏的）
+const scenes = ref([])    // 只包含未隐藏的棚景
+
+// 修改：获取棚景数据时区分
+async function fetchScenes() {
+  try {
+    // 获取所有棚景（包括隐藏的）
+    const allResponse = await api.get('/scenes?include_hidden=true')
+    allScenes.value = allResponse.data
+    
+    // 获取未隐藏的棚景
+    const visibleResponse = await api.get('/scenes?include_hidden=false')
+    scenes.value = visibleResponse.data
+  } catch (error) {
+    console.error('获取棚景数据失败:', error)
+  }
+}
+
+// 新添加：切换棚景隐藏状态
+async function toggleSceneHidden(sceneId) {
+  try {
+    const response = await api.post(`/scenes/${sceneId}/toggle-hidden`)
+    ElMessage.success(response.data.message)
+    
+    // 刷新棚景列表
+    await fetchScenes()
+  } catch (error) {
+    console.error('切换隐藏状态失败:', error)
+    if (error.response?.data?.error) {
+      ElMessage.error(error.response.data.error)
+    }
+  }
+}
+
+// 修改：添加棚景表单数据
+const newSceneForm = ref({
+  name: '',
+  is_hidden: false
+})
+
+// 修改：添加棚景时包含隐藏状态
+async function addScene() {
+  if (!sceneFormRef.value) return
+  
+  try {
+    await sceneFormRef.value.validate()
+    addingScene.value = true
+    
+    await api.post('/scenes', newSceneForm.value)
+    ElMessage.success('添加成功')
+    
+    // 刷新棚景列表
+    await fetchScenes()
+    newSceneForm.value = { name: '', is_hidden: false }
+    
+  } catch (error) {
+    if (error.response?.data?.error) {
+      ElMessage.error(error.response.data.error)
+    }
+  } finally {
+    addingScene.value = false
   }
 }
 
@@ -1405,6 +1543,7 @@ function editBooking(booking) {
 }
 
 // 添加棚景
+/*
 async function addScene() {
   if (!sceneFormRef.value) return;
 
@@ -1425,6 +1564,8 @@ async function addScene() {
     addingScene.value = false;
   }
 }
+*/
+
 
 // 删除棚景
 async function deleteScene(id) {
