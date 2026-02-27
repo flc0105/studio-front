@@ -59,7 +59,9 @@
         <el-tab-pane label="日历" name="calendar"></el-tab-pane>
         <el-tab-pane label="时间线" name="timeline"></el-tab-pane>
         <el-tab-pane label="表格" name="table"></el-tab-pane>
-          <el-tab-pane label="统计" name="stats"></el-tab-pane> <!-- 新添加：统计页签 -->
+        <el-tab-pane label="统计" name="statistics"></el-tab-pane>
+
+        
 
       </el-tabs>
     </div>
@@ -468,140 +470,145 @@
         />
       </div>
     </div>
-
-    <!-- 统计视图 -->
-<div v-else-if="activeDimension === 'stats'" class="dimension-container stats-container">
+    
+<!-- 统计视图 -->
+<div v-else-if="activeDimension === 'statistics'" class="dimension-container full-width">
   <div class="dimension-header">
-    <h2>数据统计</h2>
-    <div class="dimension-controls">
-      <el-select v-model="statsTimeRange" placeholder="选择时间段" @change="fetchStatistics" size="small" style="width:100px">
-        <el-option label="本周" value="week"></el-option>
-        <el-option label="本月" value="month"></el-option>
-        <el-option label="本年" value="year"></el-option>
-        <el-option label="自定义" value="custom"></el-option>
-      </el-select>
-      
-      <el-date-picker
-        v-if="statsTimeRange === 'custom'"
-        v-model="customDateRange"
-        type="daterange"
-        range-separator="至"
-        start-placeholder="开始日期"
-        end-placeholder="结束日期"
-        @change="fetchStatistics"
-        style="width: 250px;"
-      />
-      
-      <el-select v-model="statsDimension" placeholder="统计维度" @change="fetchStatistics" size="small" style="width:100px">
-        <el-option label="按棚景统计" value="scene"></el-option>
-        <el-option label="按约棚人统计" value="booker"></el-option>
-        <el-option label="按日期统计" value="date"></el-option>
-      </el-select>
+    <h2>统计报表</h2>
+<div class="statistics-controls">
+  <el-select
+    v-model="statisticsDimension"
+    placeholder="统计维度"
+    size="small"
+    style="width: 120px"
+    @change="fetchStatistics"
+  >
+    <el-option label="按棚景" value="scene" />
+    <el-option label="按人员" value="booker" />
+  </el-select>
+  
+  <el-select
+    v-model="statisticsRange"
+    placeholder="统计周期"
+    size="small"
+    style="width: 120px"
+    @change="handleRangeChange"
+  >
+    <el-option label="本周" value="week" />
+    <el-option label="本月" value="month" />
+    <el-option label="本月完整" value="month_full" />
+    <el-option label="本年" value="year" />
+  </el-select>
+  
+  <el-date-picker
+    v-if="statisticsRange === 'custom'"
+    v-model="customDateRange"
+    type="daterange"
+    range-separator="至"
+    start-placeholder="开始日期"
+    end-placeholder="结束日期"
+    size="small"
+    style="width: 240px"
+    @change="fetchStatistics"
+  />
+  
+  <el-button
+    @click="fetchStatistics"
+    type="primary"
+    plain
+    size="small"
+    :loading="statisticsLoading"
+  >
+    <el-icon><Refresh /></el-icon> 刷新
+  </el-button>
+</div>
+  </div>
+
+  <!-- 关键指标卡片 -->
+  <div class="statistics-metrics">
+    <div
+      v-for="metric in statisticsMetrics"
+      :key="metric.label"
+      class="metric-card"
+    >
+      <div class="metric-label">{{ metric.label }}</div>
+      <div class="metric-value">{{ metric.value }}</div>
+      <div class="metric-trend" :class="metric.trend">
+        <el-icon v-if="metric.trend === 'up'"><Top /></el-icon>
+        <el-icon v-else-if="metric.trend === 'down'"><Bottom /></el-icon>
+        <span v-if="metric.change" class="change-text">{{ metric.change }}</span>
+      </div>
     </div>
   </div>
-  
-  <!-- 统计数据展示 -->
-  <div class="stats-content">
-    <!-- 图表区域 -->
-    <div class="stats-charts">
-      <el-card class="chart-card">
-        <template #header>
-          <div class="chart-header">
-            <span>{{ getChartTitle() }}</span>
-            
-          </div>
+
+  <!-- 统计数据表格 -->
+  <div class="table-wrapper">
+    <el-table
+      :data="statisticsData"
+      style="width: 100%"
+      v-loading="statisticsLoading"
+      :border="true"
+    >
+      <el-table-column
+        :label="getColumnLabel('name')"
+        prop="name"
+        width="150"
+        align="center"
+      />
+      <el-table-column
+        label="预约次数"
+        prop="count"
+        width="120"
+        align="center"
+        sortable
+      >
+        <template #default="scope">
+          <span class="stat-num">{{ scope.row.count }}</span>
         </template>
-        <div ref="chartRef" class="chart-container" style="height: 400px;"></div>
-      </el-card>
-    </div>
-    
-    <!-- 数据表格 -->
-    <div class="stats-table">
-      <el-card class="table-card">
-        <template #header>
-          <span>详细数据</span>
+      </el-table-column>
+      <el-table-column
+        label="总时长(小时)"
+        prop="totalHours"
+        width="150"
+        align="center"
+        sortable
+      >
+        <template #default="scope">
+          <span class="stat-hours">{{ scope.row.totalHours.toFixed(1) }}</span>
         </template>
-        <el-table :data="statsData" v-loading="statsLoading" stripe border>
-          <el-table-column 
-            v-if="statsDimension === 'scene'" 
-            prop="name" 
-            label="棚景" 
-            width="120"
-          >
-            <template #default="scope">
-              <el-tag :type="getTagType(scope.row.name)">
-                {{ scope.row.name }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          
-          <el-table-column 
-            v-if="statsDimension === 'booker'" 
-            prop="name" 
-            label="约棚人" 
-            width="120"
+      </el-table-column>
+      <el-table-column
+        label="平均时长(小时)"
+        prop="avgDuration"
+        width="150"
+        align="center"
+      >
+        <template #default="scope">
+          <span class="stat-avg">{{ scope.row.avgDuration.toFixed(1) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column
+        v-if="statisticsDimension === 'scene'"
+        label="使用率"
+        prop="usageRate"
+        width="120"
+        align="center"
+        sortable
+      >
+        <template #default="scope">
+          <el-progress 
+            :percentage="scope.row.usageRate" 
+            :show-text="false"
+            :stroke-width="10"
+            :color="getUsageColor(scope.row.usageRate)"
           />
-          
-          <el-table-column 
-            v-if="statsDimension === 'date'" 
-            prop="name" 
-            label="日期" 
-            width="120"
-          />
-          
-          <el-table-column prop="count" label="预约次数" width="100" sortable>
-            <template #default="scope">
-              <span class="stat-highlight">{{ scope.row.count }}</span> 次
-            </template>
-          </el-table-column>
-          
-          <el-table-column prop="totalHours" label="总时长" width="120" sortable>
-            <template #default="scope">
-              <span class="stat-highlight">{{ scope.row.totalHours.toFixed(1) }}</span> 小时
-            </template>
-          </el-table-column>
-          
-          <el-table-column prop="avgDuration" label="平均时长" width="120" sortable>
-            <template #default="scope">
-              <span class="stat-highlight">{{ scope.row.avgDuration.toFixed(1) }}</span> 小时
-            </template>
-          </el-table-column>
-          
-          <el-table-column prop="usageRate" label="使用率" width="120" sortable>
-            <template #default="scope">
-              <el-progress 
-                :percentage="Math.min(scope.row.usageRate, 100)" 
-                :status="getUsageRateStatus(scope.row.usageRate)"
-              />
-            </template>
-          </el-table-column>
-        </el-table>
-      </el-card>
-    </div>
-    
-    <!-- 关键指标卡片 -->
-    <div class="stats-cards">
-      <el-row :gutter="16">
-        <el-col :span="6" v-for="metric in keyMetrics" :key="metric.name">
-          <el-card class="metric-card" shadow="hover">
-            <div class="metric-content">
-              <div class="metric-value">{{ metric.value }}</div>
-              <div class="metric-label">{{ metric.label }}</div>
-              <div class="metric-trend" :class="metric.trend">
-                <el-icon>
-                  <CaretTop v-if="metric.trend === 'up'" />
-                  <CaretBottom v-if="metric.trend === 'down'" />
-                  <Minus v-if="metric.trend === 'stable'" />
-                </el-icon>
-                {{ metric.change }}
-              </div>
-            </div>
-          </el-card>
-        </el-col>
-      </el-row>
-    </div>
+          <span class="usage-text">{{ scope.row.usageRate }}%</span>
+        </template>
+      </el-table-column>
+    </el-table>
   </div>
 </div>
+
 
     <!-- 新增/编辑预约对话框 -->
     <el-dialog
@@ -1334,6 +1341,9 @@ watch(activeDimension, (newVal) => {
     updateTimeline();
   } else if (newVal === "overview") {
     fetchOverview();
+  } else if (newVal === "statistics") {
+        fetchStatistics();
+
   }
 });
 
@@ -1914,165 +1924,78 @@ function addQuickNote(note) {
 
 
 
-// stats
+// import {
+//   Plus,
+//   Setting,
+//   Refresh,
+//   Search,
+//   Edit,
+//   Delete,
+//   Menu,
+//   HomeFilled,
+//   Calendar,
+//   Clock,
+//   Grid,
+//   PieChart,
+//   Top,
+//   Bottom
+// } from "@element-plus/icons-vue";
 
-import * as echarts from 'echarts'
-import { CaretTop, CaretBottom, Minus } from '@element-plus/icons-vue'
+// 在数据部分添加统计相关变量
+const statisticsDimension = ref('scene');
+const statisticsRange = ref('month_full');
+const customDateRange = ref([]);
+const statisticsLoading = ref(false);
+const statisticsData = ref([]);
+const statisticsMetrics = ref([]);
 
-// 新添加：统计相关数据
-const statsTimeRange = ref('week')
-const statsDimension = ref('scene')
-const customDateRange = ref([])
-const chartType = ref('bar')
-const statsData = ref([])
-const statsLoading = ref(false)
-const keyMetrics = ref([])
-const chartRef = ref(null)
-let chartInstance = null
-
-// 新添加：获取统计数据
+// 处理统计周期变化
+function handleRangeChange() {
+  customDateRange.value = [];
+  fetchStatistics();
+}
+// 修改 fetchStatistics 方法
 async function fetchStatistics() {
-  statsLoading.value = true
+  statisticsLoading.value = true;
   try {
     const params = {
-      dimension: statsDimension.value,
-      range: statsTimeRange.value
+      dimension: statisticsDimension.value,
+      range: statisticsRange.value
+    };
+    
+    // 如果是自定义日期范围
+    if (statisticsRange.value === 'custom' && customDateRange.value && customDateRange.value.length === 2) {
+      params.start_date = customDateRange.value[0].toISOString().split('T')[0];
+      params.end_date = customDateRange.value[1].toISOString().split('T')[0];
     }
     
-    if (statsTimeRange.value === 'custom' && customDateRange.value?.length === 2) {
-      params.start_date = formatDate(customDateRange.value[0])
-      params.end_date = formatDate(customDateRange.value[1])
-    }
-    
-    const response = await api.get('/statistics', { params })
-    statsData.value = response.data.stats
-    keyMetrics.value = response.data.metrics
-    
-    // 渲染图表
-    nextTick(() => {
-      renderChart()
-    })
+    const response = await api.get('/statistics', { params });
+    statisticsData.value = response.data.stats || [];
+    statisticsMetrics.value = response.data.metrics || [];
   } catch (error) {
-    console.error('获取统计数据失败:', error)
-    // 使用模拟数据演示
-    generateMockStats()
+    console.error('获取统计数据失败:', error);
+    ElMessage.error('获取统计数据失败');
   } finally {
-    statsLoading.value = false
+    statisticsLoading.value = false;
   }
 }
 
-// 新添加：渲染图表
-function renderChart() {
-  if (!chartRef.value) return
-  
-  if (!chartInstance) {
-    chartInstance = echarts.init(chartRef.value)
+// 获取列标签
+function getColumnLabel(field) {
+  if (field === 'name') {
+    return statisticsDimension.value === 'scene' ? '棚景名称' : 
+           statisticsDimension.value === 'booker' ? '约棚人' : '日期';
   }
-  
-  const option = {
-    tooltip: {
-      trigger: 'item',
-      formatter: function(params) {
-        return `${params.name}<br/>
-                预约次数: ${params.data.count}次<br/>
-                总时长: ${params.data.totalHours}小时<br/>
-                使用率: ${params.data.usageRate}%`
-      }
-    },
-    legend: {
-      show: chartType.value === 'pie'
-    },
-    xAxis: {
-      type: 'category',
-      data: statsData.value.map(item => item.name),
-      axisLabel: {
-        rotate: 45
-      }
-    },
-    yAxis: {
-      type: 'value'
-    },
-    series: [{
-      name: statsDimension.value === 'scene' ? '棚景预约' : 
-            statsDimension.value === 'booker' ? '约棚人统计' : '日期统计',
-      type: chartType.value,
-      data: statsData.value.map(item => ({
-        name: item.name,
-        value: item.count,
-        count: item.count,
-        totalHours: item.totalHours,
-        usageRate: item.usageRate
-      })),
-      itemStyle: {
-        color: function(params) {
-          const colors = ['#5470c6', '#91cc75', '#fac858', '#ee6666', '#73c0de', '#3ba272', '#fc8452', '#9a60b4']
-          return colors[params.dataIndex % colors.length]
-        }
-      }
-    }]
-  }
-  
-  chartInstance.setOption(option)
-  
-  // 响应窗口大小变化
-  window.addEventListener('resize', () => {
-    chartInstance?.resize()
-  })
+  return '';
 }
 
-// 新添加：生成模拟统计数据（用于演示）
-function generateMockStats() {
-  if (statsDimension.value === 'scene') {
-    statsData.value = scenes.value.map(scene => ({
-      name: scene.name,
-      count: Math.floor(Math.random() * 20) + 5,
-      totalHours: (Math.random() * 100 + 20).toFixed(1),
-      avgDuration: (Math.random() * 3 + 1).toFixed(1),
-      usageRate: Math.min((Math.random() * 80 + 20).toFixed(1), 100)
-    }))
-  } else if (statsDimension.value === 'booker') {
-    const bookers = ['张三', '李四', '王五', '赵六', '钱七', '孙八']
-    statsData.value = bookers.map(booker => ({
-      name: booker,
-      count: Math.floor(Math.random() * 15) + 3,
-      totalHours: (Math.random() * 80 + 15).toFixed(1),
-      avgDuration: (Math.random() * 4 + 1).toFixed(1),
-      usageRate: Math.min((Math.random() * 70 + 30).toFixed(1), 100)
-    }))
-  }
-  
-  keyMetrics.value = [
-    { label: '总预约数', value: '128', trend: 'up', change: '+12%' },
-    { label: '总时长', value: '456.5小时', trend: 'up', change: '+8%' },
-    { label: '平均使用率', value: '68.2%', trend: 'stable', change: '+1.2%' },
-    { label: '活跃棚景', value: '8个', trend: 'stable', change: '0%' }
-  ]
-  
-  nextTick(() => {
-    renderChart()
-  })
+// 获取使用率颜色
+function getUsageColor(rate) {
+  if (rate >= 80) return '#67C23A';
+  if (rate >= 50) return '#E6A23C';
+  if (rate >= 30) return '#409EFF';
+  return '#909399';
 }
-
-// 新添加：获取图表标题
-function getChartTitle() {
-  const rangeMap = { week: '本周', month: '本月', year: '本年', custom: '自定义' }
-  const dimensionMap = { scene: '棚景', booker: '约棚人', date: '日期' }
-  return `${rangeMap[statsTimeRange.value]}${dimensionMap[statsDimension.value]}统计`
-}
-
-// 新添加：获取使用率状态
-function getUsageRateStatus(rate) {
-  if (rate >= 80) return 'success'
-  if (rate >= 60) return 'warning'
-  return 'exception'
-}
-
-// 监听统计视图激活
-watch(() => activeDimension.value, (newVal) => {
-  if (newVal === 'stats') {
-    fetchStatistics()
-  }
-})
 
 
 onMounted(() => {
@@ -3244,94 +3167,108 @@ onMounted(() => {
 
 
 
-
 /* 统计视图样式 */
-.stats-container {
-  min-height: 800px;
-}
-
-.stats-content {
+.statistics-controls {
   display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.chart-header {
-  display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
-.chart-container {
-  width: 100%;
+/* 关键指标卡片 */
+.statistics-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
-.stat-highlight {
-  font-weight: bold;
-  color: #409EFF;
-  font-size: 16px;
-}
-
-/* 指标卡片 */
 .metric-card {
-  transition: all 0.3s;
-}
-
-.metric-card:hover {
-  transform: translateY(-5px);
-  box-shadow: 0 6px 18px rgba(0,0,0,0.1);
-}
-
-.metric-content {
-  text-align: center;
-  padding: 10px 0;
-}
-
-.metric-value {
-  font-size: 28px;
-  font-weight: bold;
-  color: #409EFF;
-  margin-bottom: 8px;
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  border-left: 4px solid #409EFF;
 }
 
 .metric-label {
-  font-size: 14px;
+  font-size: 12px;
   color: #909399;
   margin-bottom: 8px;
 }
 
+.metric-value {
+  font-size: 18px;
+  font-weight: bold;
+  color: #303133;
+  margin-bottom: 4px;
+}
+
 .metric-trend {
-  font-size: 12px;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 4px;
+  font-size: 12px;
 }
 
 .metric-trend.up {
-  color: #67c23a;
+  color: #67C23A;
 }
 
 .metric-trend.down {
-  color: #f56c6c;
+  color: #F56C6C;
 }
 
 .metric-trend.stable {
-  color: #e6a23c;
+  color: #909399;
+}
+
+.change-text {
+  font-size: 11px;
+}
+
+/* 统计数据样式 */
+.stat-num {
+  font-weight: bold;
+  color: #409EFF;
+  font-size: 14px;
+}
+
+.stat-hours {
+  font-weight: bold;
+  color: #67C23A;
+  font-size: 14px;
+}
+
+.stat-avg {
+  color: #E6A23C;
+  font-size: 13px;
+}
+
+.usage-text {
+  font-size: 12px;
+  color: #606266;
+  margin-left: 8px;
 }
 
 /* 移动端适配 */
 @media (max-width: 768px) {
-  .stats-cards .el-col {
-    margin-bottom: 12px;
+  .statistics-metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  
+  .metric-card {
+    padding: 12px;
   }
   
   .metric-value {
-    font-size: 22px;
+    font-size: 16px;
   }
-  
-  .chart-container {
-    height: 300px;
+}
+
+@media (max-width: 480px) {
+  .statistics-metrics {
+    grid-template-columns: 1fr;
   }
 }
 </style>

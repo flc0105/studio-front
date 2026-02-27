@@ -9,7 +9,7 @@ export default defineConfig({
     port: 5173,
     proxy: {
   '/api': {
-    target: 'http://192.168.2.227:5000/',  // 目标地址包含 /api
+    target: 'http://192.168.2.237:5000/',  // 目标地址包含 /api
     changeOrigin: true,
     rewrite: (path) => path,  // 不重写，或者调整重写逻辑
     secure: false
