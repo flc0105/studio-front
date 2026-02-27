@@ -60,6 +60,7 @@
         <el-tab-pane label="时间线" name="timeline"></el-tab-pane>
         <el-tab-pane label="表格" name="table"></el-tab-pane>
         <el-tab-pane label="统计" name="statistics"></el-tab-pane>
+    <el-tab-pane label="储值" name="balance"></el-tab-pane>
 
         
 
@@ -608,6 +609,397 @@
     </el-table>
   </div>
 </div>
+
+
+<!-- 储值视图 -->
+<div v-else-if="activeDimension === 'balance'" class="dimension-container">
+  <div class="dimension-header">
+    <h2>储值管理</h2>
+    <div class="dimension-controls">
+      <el-button type="primary" size="small" @click="showAddUserDialog = true">
+        <el-icon><Plus /></el-icon> 新增用户
+      </el-button>
+      <el-input
+        v-model="balanceSearch"
+        placeholder="搜索用户"
+        size="small"
+        clearable
+        style="width: 200px"
+      >
+        <template #prefix>
+          <el-icon><Search /></el-icon>
+        </template>
+      </el-input>
+    </div>
+  </div>
+  
+  <!-- 余额统计卡片 -->
+  <div class="balance-summary">
+    <el-row :gutter="16">
+      <el-col :xs="12" :sm="6">
+        <div class="summary-card">
+          <div class="summary-icon" style="background: #ecf5ff; color: #409EFF">
+            <el-icon><User /></el-icon>
+          </div>
+          <div class="summary-content">
+            <div class="summary-value">{{ balanceUsers.length }}</div>
+            <div class="summary-label">总用户数</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :xs="12" :sm="6">
+        <div class="summary-card">
+          <div class="summary-icon" style="background: #f0f9eb; color: #67C23A">
+            <el-icon><Money /></el-icon>
+          </div>
+          <div class="summary-content">
+            <div class="summary-value">¥{{ totalBalance }}</div>
+            <div class="summary-label">总余额</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :xs="12" :sm="6">
+        <div class="summary-card">
+          <div class="summary-icon" style="background: #fdf6ec; color: #E6A23C">
+            <el-icon><TrendCharts /></el-icon>
+          </div>
+          <div class="summary-content">
+            <div class="summary-value">¥{{ todayConsume }}</div>
+            <div class="summary-label">今日消费</div>
+          </div>
+        </div>
+      </el-col>
+      <el-col :xs="12" :sm="6">
+        <div class="summary-card">
+          <div class="summary-icon" style="background: #fef0f0; color: #F56C6C">
+            <el-icon><Calendar /></el-icon>
+          </div>
+          <div class="summary-content">
+            <div class="summary-value">{{ monthConsume }}</div>
+            <div class="summary-label">本月消费(元)</div>
+          </div>
+        </div>
+      </el-col>
+    </el-row>
+  </div>
+  
+  <!-- 用户列表 -->
+  <div class="user-list">
+    <el-table 
+      :data="filteredBalanceUsers" 
+      stripe
+      size="small"
+      style="width: 100%"
+      :max-height="isMobile ? 400 : 500"
+      empty-text="暂无用户"
+    >
+      <el-table-column prop="name" label="姓名" width="100" fixed>
+        <template #default="scope">
+          <span class="user-name">{{ scope.row.name }}</span>
+        </template>
+      </el-table-column>
+      
+      <el-table-column prop="phone" label="手机尾号" width="100">
+        <template #default="scope">
+          <span>{{ scope.row.phone || '-' }}</span>
+        </template>
+      </el-table-column>
+      
+      <el-table-column prop="birthday" label="生日" width="100">
+        <template #default="scope">
+          <span>{{ scope.row.birthday || '-' }}</span>
+        </template>
+      </el-table-column>
+      
+      <el-table-column prop="balance" label="余额" width="120" sortable>
+        <template #default="scope">
+          <span class="balance-amount" :class="{ 'low-balance': scope.row.balance < 100 }">
+            ¥{{ scope.row.balance }}
+          </span>
+        </template>
+      </el-table-column>
+      
+      <el-table-column prop="totalRecharge" label="累计充值" width="120" sortable>
+        <template #default="scope">
+          <span>¥{{ scope.row.totalRecharge }}</span>
+        </template>
+      </el-table-column>
+      
+      <el-table-column prop="totalConsume" label="累计消费" width="120" sortable>
+        <template #default="scope">
+          <span>¥{{ scope.row.totalConsume }}</span>
+        </template>
+      </el-table-column>
+      
+      <el-table-column prop="lastActive" label="最后活跃" width="120">
+        <template #default="scope">
+          <span>{{ scope.row.lastActive || '-' }}</span>
+        </template>
+      </el-table-column>
+      
+      <el-table-column label="操作" width="200" fixed="right">
+        <template #default="scope">
+          <div class="table-actions">
+            <el-button size="small" type="success" plain @click="showRechargeDialog(scope.row)">
+              充值
+            </el-button>
+            <el-button size="small" type="warning" plain @click="showConsumeDialog(scope.row)">
+              扣款
+            </el-button>
+            <el-button size="small" type="primary" plain @click="showUserDetail(scope.row)">
+              记录
+            </el-button>
+          </div>
+        </template>
+      </el-table-column>
+    </el-table>
+  </div>
+  
+  <!-- 新增用户对话框 -->
+  <el-dialog
+    v-model="showAddUserDialog"
+    title="新增储值用户"
+    :width="isMobile ? '90%' : '500px'"
+    @closed="resetUserForm"
+  >
+    <el-form :model="userForm" :rules="userRules" ref="userFormRef" label-width="80px">
+      <el-form-item label="姓名" prop="name">
+        <el-input v-model="userForm.name" placeholder="输入姓名" />
+      </el-form-item>
+      
+      <el-form-item label="手机尾号" prop="phone">
+        <el-input 
+          v-model="userForm.phone" 
+          placeholder="输入手机尾号" 
+          maxlength="4"
+          show-word-limit
+        />
+      </el-form-item>
+      
+      <el-form-item label="生日" prop="birthday">
+        <el-date-picker
+          v-model="userForm.birthday"
+          type="date"
+          placeholder="选择生日"
+          value-format="YYYY-MM-DD"
+          style="width: 100%"
+        />
+      </el-form-item>
+      
+      <el-form-item label="初始金额" prop="initialBalance">
+        <el-input-number 
+          v-model="userForm.initialBalance" 
+          :min="0" 
+          :precision="2"
+          style="width: 100%"
+          placeholder="输入初始金额"
+        />
+      </el-form-item>
+      
+      <el-form-item label="备注" prop="remark">
+        <el-input 
+          v-model="userForm.remark" 
+          type="textarea"
+          placeholder="选填"
+          :rows="2"
+        />
+      </el-form-item>
+    </el-form>
+    
+    <template #footer>
+      <el-button @click="showAddUserDialog = false">取消</el-button>
+      <el-button type="primary" @click="addUser" :loading="savingUser">
+        确认添加
+      </el-button>
+    </template>
+  </el-dialog>
+  
+<!-- 扣款对话框 -->
+<el-dialog
+  v-model="showConsume"
+  :title="`为 ${selectedUser?.name} 扣款`"
+  :width="isMobile ? '90%' : '400px'"
+  class="consume-dialog"
+  @close="consumeAmount = null; consumeItem = ''; consumeRemark = ''"
+>
+  <el-form label-width="80px">
+    <el-form-item label="当前余额">
+      <span class="current-balance">
+        ¥{{ selectedUser?.balance?.toFixed(2) || '0.00' }}
+      </span>
+    </el-form-item>
+    
+    <el-form-item label="扣款金额" required>
+      <el-input-number 
+        v-model="consumeAmount" 
+        :min="0.01"
+        :precision="2"
+        :controls="true"
+        style="width: 100%"
+        placeholder="输入扣款金额"
+      />
+    </el-form-item>
+    
+    <el-form-item label="消费项目">
+      <el-input 
+        v-model="consumeItem" 
+        placeholder="例如：棚景使用费"
+      />
+    </el-form-item>
+    
+    <el-form-item label="备注">
+      <el-input 
+        v-model="consumeRemark" 
+        type="textarea"
+        placeholder="选填"
+        :rows="2"
+      />
+    </el-form-item>
+  </el-form>
+  
+  <template #footer>
+    <el-button @click="showConsume = false">取消</el-button>
+    <el-button 
+      type="warning" 
+      @click="handleConsume" 
+      :loading="processing"
+    >
+      确认扣款
+    </el-button>
+  </template>
+</el-dialog>
+
+<!-- 充值对话框 -->
+<el-dialog
+  v-model="showRecharge"
+  :title="`为 ${selectedUser?.name} 充值`"
+  :width="isMobile ? '90%' : '400px'"
+  class="recharge-dialog"
+  @close="rechargeAmount = null; rechargeRemark = ''"
+>
+  <el-form label-width="80px">
+    <el-form-item label="当前余额">
+      <span class="current-balance">
+        ¥{{ selectedUser?.balance?.toFixed(2) || '0.00' }}
+      </span>
+    </el-form-item>
+    
+    <el-form-item label="充值金额" required>
+      <el-input-number 
+        v-model="rechargeAmount" 
+        :min="0.01"
+        :precision="2"
+        :controls="true"
+        style="width: 100%"
+        placeholder="输入充值金额"
+      />
+    </el-form-item>
+    
+    <el-form-item label="备注">
+      <el-input 
+        v-model="rechargeRemark" 
+        type="textarea"
+        placeholder="选填"
+        :rows="2"
+      />
+    </el-form-item>
+  </el-form>
+  
+  <template #footer>
+    <el-button @click="showRecharge = false">取消</el-button>
+    <el-button 
+      type="success" 
+      @click="handleRecharge" 
+      :loading="processing"
+    >
+      确认充值
+    </el-button>
+  </template>
+</el-dialog>
+
+  
+  <!-- 用户详情对话框（消费记录） -->
+  <el-dialog
+    v-model="showUserDetailDialog"
+    :title="`${selectedUser?.name} 的消费记录`"
+    :width="isMobile ? '95%' : '700px'"
+    class="user-detail-dialog"
+  >
+    <div class="user-info-summary">
+      <div class="info-item">
+        <span class="label">手机尾号：</span>
+        <span class="value">{{ selectedUser?.phone || '-' }}</span>
+      </div>
+      <div class="info-item">
+        <span class="label">生日：</span>
+        <span class="value">{{ selectedUser?.birthday || '-' }}</span>
+      </div>
+      <div class="info-item">
+        <span class="label">当前余额：</span>
+        <span class="value balance">¥{{ selectedUser?.balance }}</span>
+      </div>
+      <div class="info-item">
+        <span class="label">累计充值：</span>
+        <span class="value">¥{{ selectedUser?.totalRecharge }}</span>
+      </div>
+      <div class="info-item">
+        <span class="label">累计消费：</span>
+        <span class="value">¥{{ selectedUser?.totalConsume }}</span>
+      </div>
+    </div>
+    
+    <el-tabs v-model="activeRecordTab">
+      <el-tab-pane label="全部记录" name="all">
+        <el-table :data="selectedUserRecords" size="small" stripe style="width: 100%">
+          <el-table-column prop="date" label="日期" width="120" />
+          <el-table-column prop="type" label="类型" width="80">
+            <template #default="scope">
+              <el-tag :type="scope.row.type === '充值' ? 'success' : 'warning'" size="small">
+                {{ scope.row.type }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="amount" label="金额" width="100">
+            <template #default="scope">
+              <span :class="scope.row.type === '充值' ? 'recharge' : 'consume'">
+                {{ scope.row.type === '充值' ? '+' : '-' }}¥{{ scope.row.amount }}
+              </span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="balance" label="余额" width="100" />
+          <el-table-column prop="item" label="项目" width="120" />
+          <el-table-column prop="remark" label="备注" min-width="150" show-overflow-tooltip />
+        </el-table>
+      </el-tab-pane>
+      <el-tab-pane label="充值记录" name="recharge">
+        <el-table :data="selectedUserRecharges" size="small" stripe style="width: 100%">
+          <el-table-column prop="date" label="日期" width="120" />
+          <el-table-column prop="amount" label="充值金额" width="120">
+            <template #default="scope">
+              <span class="recharge">+¥{{ scope.row.amount }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="balance" label="余额" width="100" />
+          <el-table-column prop="remark" label="备注" min-width="200" />
+        </el-table>
+      </el-tab-pane>
+      <el-tab-pane label="消费记录" name="consume">
+        <el-table :data="selectedUserConsumes" size="small" stripe style="width: 100%">
+          <el-table-column prop="date" label="日期" width="120" />
+          <el-table-column prop="amount" label="消费金额" width="120">
+            <template #default="scope">
+              <span class="consume">-¥{{ scope.row.amount }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="item" label="消费项目" width="120" />
+          <el-table-column prop="balance" label="余额" width="100" />
+          <el-table-column prop="remark" label="备注" min-width="200" />
+        </el-table>
+      </el-tab-pane>
+    </el-tabs>
+  </el-dialog>
+</div>
+
 
 
     <!-- 新增/编辑预约对话框 -->
@@ -2005,6 +2397,342 @@ onMounted(() => {
     fetchOverview();
   });
 });
+
+
+// 完整的储值功能JS - 完全重构
+
+// 储值相关数据
+const balanceSearch = ref('')
+const showAddUserDialog = ref(false)
+const showRecharge = ref(false)
+const showConsume = ref(false)
+const showUserDetailDialog = ref(false)
+const savingUser = ref(false)
+const processing = ref(false)
+const selectedUser = ref(null)
+const activeRecordTab = ref('all')
+
+// 表单数据
+const userForm = ref({
+  name: '',
+  phone: '',
+  birthday: '',
+  initialBalance: 0,
+  remark: ''
+})
+
+const userFormRef = ref()
+const userRules = {
+  name: [
+    { required: true, message: '请输入姓名', trigger: 'blur' }
+  ]
+}
+
+// 充值/扣款数据
+const rechargeAmount = ref(null)
+const rechargeRemark = ref('')
+const consumeAmount = ref(null)
+const consumeItem = ref('')
+const consumeRemark = ref('')
+
+// 储值用户数据
+const balanceUsers = ref([])
+
+// 统计数据
+const balanceStats = ref({
+  total_users: 0,
+  total_balance: 0,
+  total_recharge: 0,
+  total_consume: 0,
+  today_consume: 0,
+  month_consume: 0
+})
+
+// 计算属性：过滤后的用户列表
+const filteredBalanceUsers = computed(() => {
+  if (!balanceSearch.value) return balanceUsers.value
+  const keyword = balanceSearch.value.toLowerCase()
+  return balanceUsers.value.filter(user => 
+    user.name.toLowerCase().includes(keyword) ||
+    (user.phone && user.phone.includes(keyword))
+  )
+})
+
+// 计算属性：总余额
+const totalBalance = computed(() => {
+  return balanceUsers.value.reduce((sum, user) => sum + (user.balance || 0), 0).toFixed(2)
+})
+
+// 计算属性：今日消费
+const todayConsume = computed(() => {
+  const today = formatDate(new Date())
+  let total = 0
+  balanceUsers.value.forEach(user => {
+    const records = user.records || []
+    records.forEach(record => {
+      if (record.date === today && record.type === '消费') {
+        total += record.amount
+      }
+    })
+  })
+  return total.toFixed(2)
+})
+
+// 计算属性：本月消费
+const monthConsume = computed(() => {
+  const now = new Date()
+  const currentMonth = `${now.getFullYear()}-${(now.getMonth() + 1).toString().padStart(2, '0')}`
+  let total = 0
+  balanceUsers.value.forEach(user => {
+    const records = user.records || []
+    records.forEach(record => {
+      if (record.date.startsWith(currentMonth) && record.type === '消费') {
+        total += record.amount
+      }
+    })
+  })
+  return total.toFixed(2)
+})
+
+// 计算属性：选中用户的记录
+const selectedUserRecords = computed(() => {
+  return selectedUser.value?.records || []
+})
+
+const selectedUserRecharges = computed(() => {
+  return (selectedUser.value?.records || []).filter(r => r.type === '充值')
+})
+
+const selectedUserConsumes = computed(() => {
+  return (selectedUser.value?.records || []).filter(r => r.type === '消费')
+})
+
+// 获取储值用户数据
+async function fetchBalanceUsers() {
+  try {
+    const response = await api.get('/balance/users')
+    balanceUsers.value = response.data
+    await fetchBalanceStats()
+  } catch (error) {
+    console.error('获取储值用户失败:', error)
+    ElMessage.error('获取储值用户失败')
+  }
+}
+
+// 获取统计数据
+async function fetchBalanceStats() {
+  try {
+    const response = await api.get('/balance/stats')
+    balanceStats.value = response.data
+  } catch (error) {
+    console.error('获取统计数据失败:', error)
+  }
+}
+
+// 新增用户
+async function addUser() {
+  if (!userFormRef.value) return
+  
+  try {
+    await userFormRef.value.validate()
+    savingUser.value = true
+    
+    const response = await api.post('/balance/users', {
+      name: userForm.value.name,
+      phone: userForm.value.phone || '',
+      birthday: userForm.value.birthday || '',
+      initialBalance: userForm.value.initialBalance || 0,
+      remark: userForm.value.remark || ''
+    })
+    
+    if (response.data.id) {
+      await fetchBalanceUsers()
+      showAddUserDialog.value = false
+      ElMessage.success('添加成功')
+      resetUserForm()
+    }
+    
+  } catch (error) {
+    console.error('添加用户失败:', error)
+    if (error.response?.data?.error) {
+      ElMessage.error(error.response.data.error)
+    } else {
+      ElMessage.error('添加失败')
+    }
+  } finally {
+    savingUser.value = false
+  }
+}
+
+// 重置用户表单
+function resetUserForm() {
+  userForm.value = {
+    name: '',
+    phone: '',
+    birthday: '',
+    initialBalance: 0,
+    remark: ''
+  }
+  if (userFormRef.value) {
+    userFormRef.value.clearValidate()
+  }
+}
+
+// 显示充值对话框
+function showRechargeDialog(user) {
+  selectedUser.value = user
+  rechargeAmount.value = null
+  rechargeRemark.value = ''
+  showRecharge.value = true
+}
+
+// 处理充值
+async function handleRecharge() {
+  // 基本校验
+  if (!rechargeAmount.value || rechargeAmount.value <= 0) {
+    ElMessage.warning('请输入充值金额')
+    return
+  }
+  
+  try {
+    processing.value = true
+    
+    const response = await api.post(`/balance/users/${selectedUser.value.id}/recharge`, {
+      amount: Number(rechargeAmount.value),
+      remark: rechargeRemark.value || ''
+    })
+    
+    if (response.data.message) {
+      // 重新获取最新数据
+      await fetchBalanceUsers()
+      
+      showRecharge.value = false
+      ElMessage.success('充值成功')
+      
+      // 重置表单
+      rechargeAmount.value = null
+      rechargeRemark.value = ''
+    }
+    
+  } catch (error) {
+    console.error('充值失败:', error)
+    if (error.response?.data?.error) {
+      ElMessage.error(error.response.data.error)
+    } else {
+      ElMessage.error('充值失败，请重试')
+    }
+  } finally {
+    processing.value = false
+  }
+}
+
+// 显示扣款对话框
+function showConsumeDialog(user) {
+  selectedUser.value = user
+  consumeAmount.value = null
+  consumeItem.value = ''
+  consumeRemark.value = ''
+  showConsume.value = true
+}
+
+// 处理扣款
+async function handleConsume() {
+  // 基本校验
+  if (!consumeAmount.value || consumeAmount.value <= 0) {
+    ElMessage.warning('请输入扣款金额')
+    return
+  }
+  
+  try {
+    processing.value = true
+    
+    const response = await api.post(`/balance/users/${selectedUser.value.id}/consume`, {
+      amount: Number(consumeAmount.value),
+      item: consumeItem.value || '棚景使用',
+      remark: consumeRemark.value || ''
+    })
+    
+    if (response.data.message) {
+      // 重新获取最新数据
+      await fetchBalanceUsers()
+      
+      showConsume.value = false
+      ElMessage.success('扣款成功')
+      
+      // 重置表单
+      consumeAmount.value = null
+      consumeItem.value = ''
+      consumeRemark.value = ''
+    }
+    
+  } catch (error) {
+    console.error('扣款失败:', error)
+    if (error.response?.data?.error) {
+      ElMessage.error(error.response.data.error)
+    } else {
+      ElMessage.error('扣款失败，请重试')
+    }
+  } finally {
+    processing.value = false
+  }
+}
+
+// 显示用户详情
+async function showUserDetail(user) {
+  selectedUser.value = user
+  activeRecordTab.value = 'all'
+  
+  // 从后端获取完整的交易记录
+  try {
+    const response = await api.get(`/balance/users/${user.id}/transactions?page_size=50`)
+    if (response.data.records) {
+      user.records = response.data.records
+    }
+  } catch (error) {
+    console.error('获取交易记录失败:', error)
+  }
+  
+  showUserDetailDialog.value = true
+}
+
+// 删除用户
+async function deleteBalanceUser(user) {
+  try {
+    await ElMessageBox.confirm(
+      `确定要删除用户 ${user.name} 吗？删除后所有交易记录也将被清除。`,
+      '确认删除',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    )
+    
+    await api.delete(`/balance/users/${user.id}`)
+    
+    // 从本地列表中移除
+    const index = balanceUsers.value.findIndex(u => u.id === user.id)
+    if (index !== -1) {
+      balanceUsers.value.splice(index, 1)
+    }
+    
+    ElMessage.success('删除成功')
+    await fetchBalanceStats()
+    
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除用户失败:', error)
+      ElMessage.error('删除失败')
+    }
+  }
+}
+
+// 监听储值视图激活
+watch(() => activeDimension.value, (newVal) => {
+  if (newVal === 'balance') {
+    fetchBalanceUsers()
+  }
+})
 </script>
 
 <style scoped>
@@ -3269,6 +3997,195 @@ onMounted(() => {
 @media (max-width: 480px) {
   .statistics-metrics {
     grid-template-columns: 1fr;
+  }
+}
+
+
+
+/**cost */
+/* 储值视图样式 */
+.balance-summary {
+  margin-bottom: 24px;
+}
+
+.summary-card {
+  background: white;
+  border-radius: 8px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+  margin-bottom: 16px;
+}
+
+.summary-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+}
+
+.summary-content {
+  flex: 1;
+}
+
+.summary-value {
+  font-size: 20px;
+  font-weight: bold;
+  color: #303133;
+  line-height: 1.2;
+  margin-bottom: 4px;
+}
+
+.summary-label {
+  font-size: 13px;
+  color: #909399;
+}
+
+/* 用户列表 */
+.user-list {
+  background: white;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+  overflow: hidden;
+}
+
+.user-name {
+  font-weight: 600;
+  color: #303133;
+}
+
+.balance-amount {
+  font-weight: 600;
+  color: #67C23A;
+  font-size: 14px;
+}
+
+.balance-amount.low-balance {
+  color: #F56C6C;
+}
+
+.table-actions {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.table-actions .el-button {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+/* 对话框样式 */
+.current-balance {
+  font-size: 16px;
+  font-weight: 600;
+  color: #67C23A;
+}
+
+.user-detail-dialog :deep(.el-dialog__body) {
+  padding-top: 0;
+}
+
+.user-info-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 16px;
+  background: #f8f9fa;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.info-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.info-item .label {
+  font-size: 13px;
+  color: #909399;
+}
+
+.info-item .value {
+  font-size: 14px;
+  color: #303133;
+  font-weight: 500;
+}
+
+.info-item .value.balance {
+  color: #67C23A;
+  font-weight: 600;
+}
+
+.recharge {
+  color: #67C23A;
+  font-weight: 600;
+}
+
+.consume {
+  color: #F56C6C;
+  font-weight: 600;
+}
+
+/* 移动端适配 */
+@media (max-width: 768px) {
+  .summary-card {
+    padding: 12px;
+    gap: 12px;
+  }
+  
+  .summary-icon {
+    width: 40px;
+    height: 40px;
+    font-size: 20px;
+  }
+  
+  .summary-value {
+    font-size: 16px;
+  }
+  
+  .summary-label {
+    font-size: 12px;
+  }
+  
+  .table-actions {
+    flex-direction: column;
+    gap: 4px;
+  }
+  
+  .table-actions .el-button {
+    width: 100%;
+    margin-left: 0 !important;
+  }
+  
+  .user-info-summary {
+    flex-direction: column;
+    gap: 12px;
+  }
+  
+  .info-item {
+    justify-content: space-between;
+  }
+}
+
+@media (max-width: 480px) {
+  .dimension-controls {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  
+  .dimension-controls .el-input {
+    width: 100% !important;
+  }
+  
+  .balance-summary .el-col {
+    width: 50%;
   }
 }
 </style>
